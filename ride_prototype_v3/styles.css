@@ -1,0 +1,38 @@
+:root{
+  --accent:#0b7285;
+  --accent-2:#f6c85f;
+  --muted:#f4f4f6;
+  --card:#ffffff;
+  --glass: rgba(255,255,255,0.92);
+  --shadow: 0 10px 30px rgba(11,114,133,0.12);
+  --radius:14px;
+  --font: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+*{box-sizing:border-box}
+body{font-family:var(--font);background:linear-gradient(180deg,#fbfcfd,#eef6f8);margin:0;color:#07333a;padding:18px;}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.logo{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#0a6470);display:flex;align-items:center;justify-content:center;color:white;font-weight:900;font-size:20px;box-shadow:var(--shadow)}
+.container{max-width:1200px;margin:0 auto;background:var(--card);padding:16px;border-radius:12px;box-shadow:var(--shadow);}
+.row{display:flex;gap:14px}
+.col{flex:1}
+.card{background:var(--glass);padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,0.03);}
+.h1{font-size:18px;margin:0 0 8px 0;font-weight:800}
+.small{font-size:13px;color:#23494b;margin-bottom:8px}
+.button{background:var(--accent);color:white;padding:8px 12px;border-radius:10px;border:none;cursor:pointer;box-shadow:0 6px 18px rgba(11,114,133,0.14)}
+.danger{background:#e65b4a}
+#map{height:420px;border-radius:12px;border:1px solid rgba(0,0,0,0.06)}
+
+/* meter + wallet */
+.meter{font-weight:900;font-size:22px;color:#0b3b3e;background:#fff;padding:10px;border-radius:10px;display:inline-block;box-shadow:0 6px 18px rgba(2,2,2,0.04)}
+.wallet{background:#fff;padding:10px;border-radius:10px;border:1px solid rgba(0,0,0,0.04)}
+.switch{display:flex;gap:8px;align-items:center}
+
+/* journal */
+.journal{margin-top:10px;padding:10px;background:#fff;border-radius:10px;border:1px solid rgba(0,0,0,0.04)}
+.card-small{background:#fff;padding:8px;border-radius:8px;border:1px solid rgba(0,0,0,0.04);margin-bottom:8px}
+
+/* suggestions */
+.suggestion{background:linear-gradient(90deg,#fff,#f8fff9);padding:10px;border-radius:10px;border:1px solid rgba(0,0,0,0.03);margin-bottom:8px}
+
+/* footer */
+.footer{margin-top:12px;font-size:13px;color:#456b6d}
