@@ -1,0 +1,309 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ride — Prototype v3</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+</head>
+<body>
+  <header>
+    <div class="logo">Ride</div>
+    <div>
+      <div style="font-weight:900">Ride — Simple. Safe. Fun.</div>
+      <div style="font-size:13px;color:#2f6b6c">Prototype: Atlanta demo with wallet & meter</div>
+    </div>
+  </header>
+  <div class="container">
+    <div class="row">
+      <div class="col card" style="flex:2">
+        <div class="h1">Live Map & Ride Flow</div>
+        <div class="small">Step 1 → Step 4. Click map points to set pickup & destination (interactive), or use the Demo button for pre-set ride.</div>
+        <div id="map"></div>
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+          <button id="demoBtn" class="button">Start Demo Ride</button>
+          <button id="endBtn" class="button" style="display:none">End Ride</button>
+          <button id="keepBtn" class="button" style="display:none">Keep Meter Running</button>
+          <button id="whatsappBtn" class="button" style="margin-left:auto">Book via WhatsApp</button>
+        </div>
+        <div id="info" style="margin-top:10px"></div>
+      </div>
+      <div class="col card" style="flex:1;min-width:320px">
+        <div class="h1">Payment & Meter</div>
+        <div class="small">Choose payment method. Wallet credits can be loaded at stores (simulated here).</div>
+        <div class="wallet">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div><strong>Wallet Credits</strong></div>
+            <div id="walletBalance" style="font-weight:800">$10.00</div>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <input id="loadInput" type="number" placeholder="Load $ (simulate)" style="flex:1;padding:8px;border-radius:8px;border:1px solid #ddd">
+            <button id="loadBtn" class="button">Load</button>
+          </div>
+          <div style="margin-top:8px" class="card-small">
+            <div style="font-size:13px">Card on file: <strong id="cardStatus">Yes</strong></div>
+            <div style="font-size:13px">Default charge method: <strong id="defaultMethod">Wallet first</strong></div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="h1" style="font-size:15px">Meter</div>
+          <div class="meter" id="meter">$0.00</div>
+          <div class="small" style="margin-top:8px">Rate: $2.80 / mile · Wait: $0.50 / min</div>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="h1" style="font-size:15px">Ride Journal</div>
+          <div class="journal" id="journalArea">
+            <div class="small">Private by default. Save notes/photos after the ride.</div>
+            <textarea id="journalText" rows="4" style="width:100%;margin-top:8px;padding:8px;border-radius:8px;border:1px solid #ddd"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button id="saveJournal" class="button">Save Journal</button>
+              <button id="shareJournal" class="button" style="background:#6db7b9">Share (mock)</button>
+            </div>
+            <div id="journalSaved" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="h1" style="font-size:15px">Suggestions (Tourist / Local)</div>
+          <div class="suggestion" id="suggestions">
+            <div><strong>Georgia Aquarium</strong> — Top-rated aquarium. 0.4 miles away.</div>
+            <div style="font-size:12px;margin-top:4px">Fun fact: Home to over 100,000 animals.</div>
+          </div>
+          <div class="small" style="margin-top:6px">Switch Modes:</div>
+          <div class="switch" style="margin-top:6px">
+            <button id="modeDirect" class="button">Direct</button>
+            <button id="modeExplore" class="button" style="background:#6db7b9">Explore</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="footer">Prototype includes wallet & meter simulation. After ride ends, you can keep meter running (driver waits) and continue journaling. Privacy-first: journals are private unless you share.</div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    // Basic map and interaction
+    const map = L.map('map').setView([33.771, -84.386], 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    const landmarks = [
+      {name: 'Georgia Aquarium', coords: [33.7634, -84.3951]},
+      {name: 'World of Coca‑Cola', coords: [33.7624, -84.3928]},
+      {name: 'Centennial Olympic Park', coords: [33.7603, -84.3936]},
+      {name: 'Fox Theatre', coords: [33.7727, -84.3846]},
+      {name: 'Piedmont Park', coords: [33.7851, -84.3730]}
+    ];
+    landmarks.forEach(l => L.marker(l.coords).addTo(map).bindPopup(l.name));
+
+    // state
+    let pickup = null;
+    let destination = null;
+    let routeLine = null;
+    let driverMarker = null;
+    let inRide = false;
+    let keepingMeter = false;
+    let meterValue = 0.0;
+    let wallet = 10.0;
+    let ratePerMile = 2.8;
+    let waitPerMin = 0.5;
+    let animTimer = null;
+
+    document.getElementById('walletBalance').innerText = '$' + wallet.toFixed(2);
+
+    // helper: haversine (miles)
+    function toRad(x){return x*Math.PI/180}
+    function haversine(a,b){
+      const R=6371;
+      const dLat = toRad(b[0]-a[0]);
+      const dLon = toRad(b[1]-a[1]);
+      const lat1=toRad(a[0]); const lat2=toRad(b[0]);
+      const c = Math.sin(dLat/2)*Math.sin(dLat/2)+Math.sin(dLon/2)*Math.sin(dLon/2)*Math.cos(lat1)*Math.cos(lat2);
+      const d = 2*R*Math.atan2(Math.sqrt(c), Math.sqrt(1-c));
+      return d*0.621371;
+    }
+
+    // click to set pickup/destination
+    map.on('click', function(e){
+      if(!pickup){
+        pickup = [e.latlng.lat, e.latlng.lng];
+        L.marker(pickup).addTo(map).bindPopup('Pickup').openPopup();
+        updateInfo();
+      } else if(!destination){
+        destination = [e.latlng.lat, e.latlng.lng];
+        L.marker(destination).addTo(map).bindPopup('Destination').openPopup();
+        drawRoute();
+        updateInfo();
+      }
+    });
+
+    function drawRoute(){
+      if(routeLine) map.removeLayer(routeLine);
+      routeLine = L.polyline([pickup, destination], {color:'#0b7285', weight:5, dashArray:'6,6'}).addTo(map);
+      map.fitBounds(routeLine.getBounds(), {padding:[50,50]});
+      // place driver at a bit away from pickup
+      if(driverMarker) map.removeLayer(driverMarker);
+      const start = [(pickup[0]+destination[0])/2, (pickup[1]+destination[1])/2];
+      driverMarker = L.marker(start).addTo(map).bindPopup('Driver');
+    }
+
+    function updateInfo(){
+      const info = document.getElementById('info');
+      if(pickup && destination && !inRide){
+        const dist = haversine(pickup,destination).toFixed(2);
+        const fare = (dist * ratePerMile).toFixed(2);
+        info.innerHTML = '<div style="font-weight:800">Distance: '+dist+' miles · Fare est: $'+fare+'</div>' +
+                         '<div style="margin-top:6px"><button id="confirmBtn" class="button">Confirm & Start Ride</button></div>';
+        document.getElementById('confirmBtn').addEventListener('click', startRide);
+      } else if(!pickup){
+        info.innerHTML = '<div>Click to set pickup on the map (or click Demo Ride).</div>';
+      } else if(pickup && !destination){
+        info.innerHTML = '<div>Click to set destination on the map.</div>';
+      }
+    }
+
+    function startRide(){
+      if(!pickup || !destination) return;
+      inRide = true;
+      document.getElementById('demoBtn').style.display = 'none';
+      document.getElementById('endBtn').style.display = 'inline-block';
+      document.getElementById('keepBtn').style.display = 'inline-block';
+      document.getElementById('status')?.remove();
+      // calculate fixed route points between pickup and destination
+      const steps = 300;
+      const path = [];
+      for(let i=0;i<=steps;i++){
+        const t = i/steps;
+        const lat = pickup[0] + (destination[0]-pickup[0])*t;
+        const lng = pickup[1] + (destination[1]-pickup[1])*t;
+        path.push([lat,lng]);
+      }
+      let idx = 0;
+      animTimer = setInterval(()=>{
+        if(idx < path.length){
+          driverMarker.setLatLng(path[idx]);
+          if(idx % 40 === 0) map.panTo(path[idx]);
+          idx++;
+        } else {
+          clearInterval(animTimer);
+          endRide();
+        }
+      }, 80);
+      // start meter based on distance
+      const dist = haversine(pickup,destination);
+      meterValue = (dist * ratePerMile);
+      document.getElementById('meter').innerText = '$' + meterValue.toFixed(2);
+      // simulate charging wallet/card when ride ends or keep running
+    }
+
+    function endRide(){
+      inRide = false;
+      document.getElementById('endBtn').style.display = 'none';
+      document.getElementById('keepBtn').style.display = 'none';
+      document.getElementById('demoBtn').style.display = 'inline-block';
+      # charge wallet first, else card (simulated)
+      if(wallet >= meterValue){
+        wallet -= meterValue;
+        document.getElementById('walletBalance').innerText = '$' + wallet.toFixed(2);
+        alert('Ride ended. Charged $' + meterValue.toFixed(2) + ' from wallet.');
+      } else {
+        const remaining = meterValue - wallet;
+        wallet = 0;
+        document.getElementById('walletBalance').innerText = '$' + wallet.toFixed(2);
+        alert('Ride ended. Charged wallet + card for remaining $' + remaining.toFixed(2) + ' (simulated).');
+      }
+      document.getElementById('meter').innerText = '$0.00';
+      // Save journal if any
+      const text = document.getElementById('journalText').value.trim();
+      if(text) document.getElementById('journalSaved').innerText = 'Journal saved (private).';
+      // clear markers/routes
+      if(routeLine) map.removeLayer(routeLine);
+      pickup = null; destination = null;
+      if(driverMarker) map.removeLayer(driverMarker);
+      routeLine = null; driverMarker = null;
+      updateInfo();
+    }
+
+    // Keep Meter Running (driver waits)
+    let waitTimer = null;
+    function keepMeter(){
+      if(!inRide){
+        keepingMeter = true;
+        document.getElementById('status')?.remove();
+        document.getElementById('meter').innerText = '$' + meterValue.toFixed(2);
+        let waitSeconds = 0;
+        waitTimer = setInterval(()=>{
+          waitSeconds++;
+          if(waitSeconds % 60 === 0){
+            meterValue += waitPerMin;
+            document.getElementById('meter').innerText = '$' + meterValue.toFixed(2);
+            if(wallet >= waitPerMin){
+              wallet -= waitPerMin;
+              document.getElementById('walletBalance').innerText = '$' + wallet.toFixed(2);
+            }
+          }
+        }, 1000);
+        alert('Meter is now running — driver waiting. You can continue to journal or share live map.');
+      } else {
+        alert('Wait until ride ends to start keeping the meter running.');
+      }
+    }
+
+    document.getElementById('keepBtn').addEventListener('click', keepMeter);
+
+    document.getElementById('endBtn').addEventListener('click', ()=>{
+      if(waitTimer) clearInterval(waitTimer);
+      endRide();
+    });
+
+    // demo ride preset
+    document.getElementById('demoBtn').addEventListener('click', ()=>{
+      pickup = [33.7624, -84.3928]; // World of Coca-Cola
+      destination = [33.7851, -84.3730]; // Piedmont Park
+      drawRoute();
+      updateInfo();
+      setTimeout(()=>{
+        document.getElementById('confirmBtn')?.click();
+      }, 800);
+    });
+
+    // load wallet simulation
+    document.getElementById('loadBtn').addEventListener('click', ()=>{
+      const val = parseFloat(document.getElementById('loadInput').value || '0');
+      if(val > 0){
+        wallet += val;
+        document.getElementById('walletBalance').innerText = '$' + wallet.toFixed(2);
+        document.getElementById('loadInput').value = '';
+        alert('Loaded $' + val.toFixed(2) + ' to wallet (simulated).');
+      }
+    });
+
+    // WhatsApp booking mock button
+    document.getElementById('whatsappBtn').addEventListener('click', ()=>{
+      alert('WhatsApp booking would open a chat and create the same booking — in the app this links to the booking backend (mock).');
+    });
+
+    // journal save/share
+    document.getElementById('saveJournal').addEventListener('click', ()=>{
+      const t = document.getElementById('journalText').value.trim();
+      if(t){ document.getElementById('journalSaved').innerText = 'Saved to your private journey.'; }
+      else { document.getElementById('journalSaved').innerText = 'Write something to save.'; }
+    });
+    document.getElementById('shareJournal').addEventListener('click', ()=>{
+      const t = document.getElementById('journalText').value.trim();
+      if(t){ alert('Shared (mock). In production you choose with whom: family / public / link.'); }
+      else { alert('Nothing to share.'); }
+    });
+
+    // initial info
+    updateInfo();
+  </script>
+</body>
+</html>
